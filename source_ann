@@ -1,4 +1,4 @@
-local ui_version = "v1.0.21"
+local ui_version = "v1.0.22"
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -26,6 +26,13 @@ local OrionLib = {
 	Folder = nil,
 	SaveCfg = false
 }
+
+pcall(function()
+	local old_mouse_gui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("XYIIIII_MOUSE")
+	if old_mouse_gui then
+		old_mouse_gui:Destroy()
+	end
+end)
 
 local unlock_mouse_v = Instance.new("ScreenGui")
 unlock_mouse_v.Name = "XYIIIII_MOUSE"
@@ -661,7 +668,8 @@ function OrionLib:MakeWindow(WindowConfig)
 
 	local MainWindow = AddThemeObject(SetChildren(SetProps(MakeElement("RoundFrame", Color3.fromRGB(255, 255, 255), 0, 10), {
 		Parent = Orion,
-		Position = UDim2.new(0.5, -307, 0.5, -172),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
 		Size = UDim2.new(0, 615, 0, 344),
 		ClipsDescendants = true
 	}), {
@@ -709,7 +717,8 @@ function OrionLib:MakeWindow(WindowConfig)
 	local OpenButton = AddThemeObject(SetChildren(SetProps(MakeElement("RoundFrame", Color3.fromRGB(255, 255, 255), 0, 8), {
 		Parent = Orion,
 		Size = UDim2.new(0, 135, 0, 42),
-		Position = UDim2.new(0.5, -67, 1, -82),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 1, -61),
 		BackgroundTransparency = 0,
 		Visible = true,
 		ZIndex = 100
@@ -728,34 +737,60 @@ function OrionLib:MakeWindow(WindowConfig)
 		})
 	}), "Second")
 
-	local is_mobile = false
-	local user_input = game:GetService("UserInputService")
 	local OpenButtonLabel = OpenButton:FindFirstChildWhichIsA("TextLabel")
 	local OpenButtonClick = OpenButton:FindFirstChildWhichIsA("TextButton")
+
+	-- Единая точка открытия/закрытия: окно и мышь всегда переключаются согласованно.
+	local function SetUIHidden(hidden)
+		UIHidden = hidden
+		MainWindow.Visible = not hidden
+		if hidden then
+			lockMouse()
+		else
+			unlockMouse()
+		end
+		if OpenButtonLabel then
+			OpenButtonLabel.Text = hidden and "OPEN NEKTOHUB" or "CLOSE NEKTOHUB"
+			OpenButtonLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+		end
+	end
+
 	if OpenButtonClick then
 		AddConnection(OpenButtonClick.MouseButton1Click, function()
-			UIHidden = not UIHidden
-			MainWindow.Visible = not UIHidden
-			lockMouse()
-			if OpenButtonLabel then
-				OpenButtonLabel.Text = UIHidden and "OPEN NEKTOHUB" or "CLOSE NEKTOHUB"
-				OpenButtonLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
-			end
+			SetUIHidden(not UIHidden)
 		end)
 	end
 
+	-- Крестик: открыть меню и разблокировать мышь.
 	AddConnection(CloseBtn.MouseButton1Up, function()
-		MainWindow.Visible = true
-		unlockMouse()
-		UIHidden = false
-		if user_input.TouchEnabled then
-			MainWindow.Visible = true
-			UIHidden = false
-			is_mobile = true
-		end
+		SetUIHidden(false)
 	end)
 
-	-- RightShift больше не используется для закрытия/открытия меню.
+	-- Уменьшение интерфейса на телефонах: окно и кнопка масштабируются под ширину экрана
+	local WindowScale = Instance.new("UIScale")
+	WindowScale.Parent = MainWindow
+	local OpenScale = Instance.new("UIScale")
+	OpenScale.Parent = OpenButton
+
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		local function update_mobile_scale()
+			pcall(function()
+				local camera = workspace.CurrentCamera
+				if camera then
+					local scale = math.clamp((camera.ViewportSize.X * 0.8) / 615, 0.55, 1)
+					WindowScale.Scale = scale
+					OpenScale.Scale = scale
+				end
+			end)
+		end
+		update_mobile_scale()
+		local camera = workspace.CurrentCamera
+		if camera then
+			AddConnection(camera:GetPropertyChangedSignal("ViewportSize"), update_mobile_scale)
+		end
+	end
+
+	-- RightShift открывает/закрывает меню.
 	AddConnection(UserInputService.InputBegan, function(Input)
 		if UserInputService:GetFocusedTextBox() then return end
 		local KeyName = Open_Gui_keybind_name
@@ -763,17 +798,7 @@ function OrionLib:MakeWindow(WindowConfig)
 			KeyName = "RightShift"
 		end
 		if Input.KeyCode.Name == KeyName then
-			UIHidden = not UIHidden
-			MainWindow.Visible = not UIHidden
-			if UIHidden then
-				lockMouse()
-			else
-				unlockMouse()
-			end
-			if OpenButtonLabel then
-				OpenButtonLabel.Text = UIHidden and "OPEN NEKTOHUB" or "CLOSE NEKTOHUB"
-				OpenButtonLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
-			end
+			SetUIHidden(not UIHidden)
 		end
 	end)
 
